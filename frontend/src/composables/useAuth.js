@@ -34,7 +34,8 @@ export function useAuth() {
   async function logout() {
     try {
       await authApi.logout()
-    } catch (err) {
+    } catch {
+      // Ошибка сети при выходе не блокирует очистку локальной сессии
     } finally {
       authStore.clearSession()
       uiStore.addToast("Сессия завершена", "success")

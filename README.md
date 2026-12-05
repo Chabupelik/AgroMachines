@@ -88,7 +88,7 @@
 | **Базы данных и кэш** | PostgreSQL 16 (`postgres:16-alpine`), Redis 7 (`redis:7-alpine`) |
 | **Хранилище медиа** | MinIO (`alpine` + `minio`/`mc`), `aioboto3`, Pillow (конвертация в WebP) |
 | **Авторизация и валидация** | PyJWT (`HS256`), `argon2-cffi`, `phonenumbers`, Cloudflare Turnstile (`httpx`) |
-| **Инфраструктура и CI/CD** | Docker, Docker Compose, GitHub Actions (`ruff`, `mypy`, сборка и деплой по SSH/SCP) |
+| **Инфраструктура и CI/CD** | Docker, Docker Compose, GitHub Actions (`oxlint`, `eslint`, `vitest`, `ruff`, `mypy`, `pytest`, сборка и деплой по SSH/SCP) |
 
 ---
 
@@ -109,6 +109,7 @@
 │   │   ├── services/             # Бизнес-логика (auth, machines, leads, audit)
 │   │   ├── workers/              # Фоновые задачи Telegram (BackgroundTasks)
 │   │   └── main.py               # Точка входа FastAPI, /health, /ready, раздача SPA
+│   ├── tests/                    # Модульные и API-тесты бэкенда (pytest)
 │   └── requirements.txt          # Python-зависимости
 ├── frontend/
 │   ├── src/
@@ -120,9 +121,11 @@
 │   │   ├── services/             # Axios-клиент с auto-refresh и API-обёртки
 │   │   ├── stores/               # Pinia (auth.store.js, ui.store.js)
 │   │   └── views/                # Публичные страницы и разделы AgroPanel
+│   ├── tests/                    # Модульные и компонентные тесты фронтенда (Vitest)
 │   ├── package.json
-│   └── vite.config.js
-├── .github/workflows/deploy.yml  # CI/CD: ruff + mypy, сборка frontend, деплой на VPS
+│   ├── vite.config.js
+│   └── vitest.config.js
+├── .github/workflows/deploy.yml  # CI/CD: линтеры и тесты фронта/бэка, сборка Vite, деплой на VPS
 ├── docker-compose.yml            # PostgreSQL, Redis, MinIO (127.0.0.1:9002), App (127.0.0.1:8000)
 ├── Dockerfile                    # Multi-stage образ: Node 22 + Python 3.12
 ├── Dockerfile.minio              # Образ MinIO на Alpine
@@ -214,7 +217,23 @@ npm run dev
 
 * Переменные сборки и реквизиты компании задаются через `frontend/.env` (`VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_SITE_URL`, `VITE_SITE_NAME`, `VITE_COMPANY_*`, `VITE_SUPPORT_*`, `VITE_POLICY_UPDATED_AT`).
 * В `frontend/.env` и dev-прокси `frontend/vite.config.js` по умолчанию указан домен `https://agromachines.chabupelik.su`; при развёртывании под другим доменом обновите переменные `VITE_*` в `frontend/.env` и список `origins` в `backend/app/main.py`.
-* Проверка кода: `ruff check .`, `ruff format --check .`, `mypy backend/app` (для Python) и `npm run lint` в `frontend/` (`oxlint` + `eslint`).
+* Проверка и тестирование:
+  * **Backend:**
+    ```bash
+    pip install -r backend/requirements.txt ruff mypy pytest pytest-asyncio aiosqlite
+    ruff check .
+    ruff format --check .
+    PYTHONPATH=backend mypy backend/app --ignore-missing-imports
+    python -m pytest -v
+    ```
+    Тесты бэкенда (`backend/tests/`) используют изолированную БД SQLite (`aiosqlite`), in-memory имитацию Redis и моки внешних сервисов (Turnstile, Telegram, MinIO), поэтому запускаются без поднятых контейнеров.
+  * **Frontend:**
+    ```bash
+    cd frontend
+    npm run lint:check
+    npm test
+    npm run build
+    ```
 
 ### 4. Резервное копирование
 

@@ -141,7 +141,7 @@ async function submitForm() {
       toast.success('Пользователь успешно создан')
     }
     emit('success')
-  } catch (err) {
+  } catch {
     // Ошибки ловит useApi
   }
 }

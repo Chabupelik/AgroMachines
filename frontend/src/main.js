@@ -19,7 +19,7 @@ app.config.errorHandler = (err, instance, info) => {
   try {
     const uiStore = useUiStore(pinia)
     uiStore.addToast("Произошла ошибка в интерфейсе. Попробуйте обновить страницу.", "error")
-  } catch (e) {
+  } catch {
     console.error('Critical UI crash:', err)
   }
 }

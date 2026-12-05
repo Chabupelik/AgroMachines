@@ -287,7 +287,7 @@ async function submitForm() {
       toast.success('Карточка техники успешно создана!')
     }
     emit('success')
-  } catch (err) {
+  } catch {
     // Ошибки перехватывает useApi
   }
 }

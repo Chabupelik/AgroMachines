@@ -49,7 +49,7 @@ const router = createRouter({
       name: ROUTE_NAMES.ADMIN,
       component: () => import('@/views/admin/LeadsView.vue'),
       meta: { requiresAuth: true },
-      beforeEnter: (to, from) => {
+      beforeEnter: () => {
         const authStore = useAuthStore()
         const role = authStore.userRole
         
@@ -101,7 +101,7 @@ const router = createRouter({
       component: () => import('@/views/public/NotFoundView.vue')
     }
   ],
-  scrollBehavior(to, from, savedPosition) {
+  scrollBehavior(to) {
     if (to.hash) {
       return new Promise((resolve) => {
         setTimeout(() => {

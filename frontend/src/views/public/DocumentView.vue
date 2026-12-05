@@ -23,7 +23,7 @@ async function loadDocument() {
   try {
     const file = await import(`../../content/${docName}.md?raw`)
     rawMarkdownText.value = file.default
-  } catch (err) {
+  } catch {
     rawMarkdownText.value = '# Ошибка\nНе удалось загрузить документ.'
   }
 }

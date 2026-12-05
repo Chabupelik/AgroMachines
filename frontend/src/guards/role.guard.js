@@ -1,7 +1,7 @@
 import { useAuthStore } from '@/stores/auth.store'
 import { ROUTE_NAMES } from '@/constants/routes'
 
-export function roleGuard(to, from) {
+export function roleGuard(to) {
   const authStore = useAuthStore()
 
   if (to.meta.roles && !to.meta.roles.includes(authStore.userRole)) {

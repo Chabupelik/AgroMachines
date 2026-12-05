@@ -7,7 +7,8 @@ export async function authGuard(to) {
   if (!authStore.isInitialized) {
     try {
       await authStore.checkPersistedSession()
-    } catch (e) {
+    } catch {
+      // Отсутствующая/истёкшая refresh-сессия обработается проверкой requiresAuth
     } finally {
       authStore.isInitialized = true
     }
