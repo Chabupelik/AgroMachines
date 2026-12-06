@@ -131,6 +131,7 @@
 ├── Dockerfile.minio              # Образ MinIO на Alpine
 ├── backup.sh                     # Скрипт резервного копирования БД/MinIO и очистки логов
 ├── pyproject.toml                # Конфигурация ruff и mypy
+├── requirements-dev.txt          # Dev-зависимости (pytest, aiosqlite, ruff, mypy, pre-commit)
 └── .env.example                  # Шаблон переменных окружения бэкенда
 ```
 
@@ -220,7 +221,7 @@ npm run dev
 * Проверка и тестирование:
   * **Backend:**
     ```bash
-    pip install -r backend/requirements.txt ruff mypy pytest pytest-asyncio aiosqlite
+    pip install -r backend/requirements.txt -r requirements-dev.txt
     ruff check .
     ruff format --check .
     PYTHONPATH=backend mypy backend/app --ignore-missing-imports
