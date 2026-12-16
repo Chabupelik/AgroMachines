@@ -1,14 +1,16 @@
 # AgroMachines
 
-Веб-приложение каталога сельскохозяйственной техники с приёмом заявок на обратный звонок, уведомлениями в Telegram и административной панелью (`AgroPanel`) с ролевой моделью доступа.
+**English** | [Русский](README.ru.md)
 
-Публичная часть представляет собой SPA на Vue 3, бэкенд написан на FastAPI с PostgreSQL, Redis и S3-совместимым хранилищем MinIO для фотографий техники.
+A web catalog application for agricultural machinery with callback lead capture, Telegram notifications, and an administrative panel (`AgroPanel`) with role-based access control.
+
+The public storefront is a Vue 3 SPA, while the backend is built with FastAPI using PostgreSQL, Redis, and S3-compatible MinIO storage for machinery photos.
 
 ---
 
-## Архитектура
+## Architecture
 
-Проект состоит из двух основных частей: **Frontend** (Vue 3 SPA) и **Backend** (Python / FastAPI), использующих PostgreSQL, Redis и MinIO.
+The project consists of two main parts: **Frontend** (Vue 3 SPA) and **Backend** (Python / FastAPI), backed by PostgreSQL, Redis, and MinIO.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -23,7 +25,7 @@
                │                                         │
 ┌──────────────▼──────────────────────┐   ┌──────────────▼───────────────┐
 │        Backend (FastAPI, :8000)     │   │      MinIO S3 (:9002->9000)  │
-│  ┌────────────────────────────────┐ │   │   Бакет с WebP-фотографиями  │
+│  ┌────────────────────────────────┐ │   │   Bucket with WebP photos    │
 │  │ API v1: auth, machines, leads, │ │   └──────────────▲───────────────┘
 │  │ audit, telegram (/webhook)     │─┼──────────────────┘ (aioboto3 +
 │  ├────────────────────────────────┤ │                      Pillow WebP)
@@ -33,122 +35,124 @@
           │                  │
 ┌─────────▼────────┐ ┌───────▼───────────────────────────────────────────┐
 │  PostgreSQL 16   │ │                     Redis 7                       │
-│  users, machines │ │  Кэш каталога, блокировки, blacklist/отзыв JWT,   │
+│  users, machines │ │  Catalog cache, locks, JWT blacklist/revocation,  │
 │  leads, audit    │ │  fixed-window rate-limit                          │
 └──────────────────┘ └───────────────────────────────────────────────────┘
 ```
 
-### Основные потоки и устройство
+### Key Flows and Design
 
-* **Порты и раздача статики:** в `docker-compose.yml` приложение FastAPI слушает `127.0.0.1:8000`, а MinIO — `127.0.0.1:9002` (контейнерный порт `9000`, веб-консоль отключена через `MINIO_BROWSER=off`). В продакшене перед ними ставится reverse proxy (например, Nginx с TLS), который отдаёт собранный `frontend/dist` и проксирует `/api/` на `:8000`, а `/media/` на `:9002`. FastAPI также поддерживает раздачу SPA напрямую при наличии `frontend/dist` внутри контейнера `/code/frontend/dist` или рядом с `backend/` (при этом в `docker-compose.yml` путь `/code` перекрыт bind-mount `./backend:/code`).
-* **Кэширование каталога:** ответы `GET /api/v1/machines/` (`machines:list:{limit}:{offset}`) и `GET /api/v1/machines/{id}` (`machine:detail:{id}`) кэшируются в Redis на 3600 с с распределённой блокировкой (`redis.lock`) для защиты от одновременного прогрева при промахе кэша. При создании, изменении или удалении техники кэш инвалидируется.
-* **Обработка фотографий:** при загрузке через админ-панель изображения конвертируются через Pillow в формат WebP (`quality=80`) в отдельном потоке (`asyncio.to_thread`) и сохраняются в MinIO под именем `<uuid>.webp`. Бакет и политика публичного чтения (`s3:GetObject`) создаются автоматически при первой загрузке. При редактировании или удалении карточки неиспользуемые объекты удаляются из MinIO.
-
----
-
-## Каталог, заявки и Telegram-бот
-
-1. **Публичный каталог:**
-   * Главная страница (последние модели, информация о компании, форма обратного звонка), полный каталог `/machines` с пагинацией, карточка модели `/machines/:id-:slug` с галереей, характеристиками из JSONB и статусом наличия («В наличии» / «Под заказ»), а также страницы `/policy` и `/terms`, рендерящие локальный Markdown через `marked`.
-2. **Приём заявок (`POST /api/v1/leads/`):**
-   * Перед сохранением проверяется токен Cloudflare Turnstile (`https://challenges.cloudflare.com/turnstile/v0/siteverify`), имя экранируется через `html.escape`, а номер телефона валидируется и приводится к формату E.164 библиотекой `phonenumbers` (регион по умолчанию `RU`).
-   * **Защита от дублей:** для одного номера нельзя создать вторую активную заявку — проверка выполняется в сервисе, а на уровне PostgreSQL действует частичный уникальный индекс `uniq_active_phone` на `leads(client_phone) WHERE status IN ('NEW', 'IN_PROGRESS')`.
-   * После коммита ответ `201 Created` возвращается сразу, а отправка сообщения в чат менеджеров выполняется через `BackgroundTasks`; полученный `message_id` сохраняется в `leads.tg_message_id`.
-3. **Обработка заявок в Telegram и админке:**
-   * В Telegram-сообщение добавляется inline-кнопка **«Взять в работу»** (`callback_data: take_lead_{id}`).
-   * Webhook `POST /api/v1/telegram/webhook` проверяет заголовок `X-Telegram-Bot-Api-Secret-Token` (`TG_WEBHOOK_SECRET`), ставит блокировку в Redis (`lock:lead:take:{id}`, `NX`, TTL 10 с) и ищет сотрудника по `users.telegram_username` (привязывается суперадминистратором в панели).
-   * Статус переводится атомарным `UPDATE ... WHERE id = ... AND status = 'NEW'`, после чего исходное сообщение в Telegram редактируется: добавляется `@username` менеджера и убирается кнопка (либо выводится причина отказа, если Telegram не привязан к учётной записи или заявку уже забрали).
-   * Закрытие заявки (`IN_PROGRESS` -> `DONE`) выполняется из веб-интерфейса `/admin/leads` (таблица заявок автоматически опрашивает API каждые 30 с); бот при этом также обновляет исходное сообщение в чате.
+* **Ports and Static Serving:** In `docker-compose.yml`, the FastAPI application listens on `127.0.0.1:8000` and MinIO listens on `127.0.0.1:9002` (container port `9000`, web console disabled via `MINIO_BROWSER=off`). In production, a reverse proxy (e.g., Nginx with TLS) sits in front, serving built `frontend/dist` and proxying `/api/` to `:8000` and `/media/` to `:9002`. FastAPI also supports serving the SPA directly when `frontend/dist` exists at `/code/frontend/dist` inside the container or alongside `backend/` (note that in `docker-compose.yml`, `/code` is overlaid by the `./backend:/code` bind mount).
+* **Catalog Caching:** Responses for `GET /api/v1/machines/` (`machines:list:{limit}:{offset}`) and `GET /api/v1/machines/{id}` (`machine:detail:{id}`) are cached in Redis for `3600s` with a distributed lock (`redis.lock`) to prevent cache stampedes on misses. The cache is invalidated whenever machinery entries are created, updated, or deleted.
+* **Photo Processing:** When images are uploaded via the admin panel, Pillow converts them to WebP (`quality=80`) on a worker thread (`asyncio.to_thread`) and saves them to MinIO as `<uuid>.webp`. The bucket and public-read policy (`s3:GetObject`) are created automatically on the first upload. Unused objects are removed from MinIO when a card is edited or deleted.
 
 ---
 
-## Авторизация, роли и защита API
+## Catalog, Leads, and Telegram Bot
 
-* **Токены и сессия:**
-  * При входе (`POST /api/v1/auth/login`) выдаётся `access_token` (по умолчанию 15 мин, хранится в памяти в Pinia) и `refresh_token` (по умолчанию 7 дней, записывается в cookie `HttpOnly; Secure; SameSite=Strict`). В `localStorage` сохраняется только `agro_username` для отображения логина после перезагрузки.
-  * `POST /api/v1/auth/refresh` реализует ротацию: использованный refresh-токен заносится в Redis-blacklist (`token_blacklist:{jti}`) на остаток срока жизни и выдаётся новая пара токенов. Axios-интерцептор на фронтенде автоматически обновляет `access_token` при получении `401` и ставит параллельные запросы в очередь.
-  * При выходе (`POST /api/v1/auth/logout`), смене пароля/роли, блокировке или удалении сотрудника его токены отзываются через `token_blacklist:{jti}` и отметку времени `user_revoked:{user_id}`; активный профиль кэшируется в Redis на 120 с (`user_cache:{id}`).
-  * Пароли хэшируются алгоритмом Argon2 (`argon2-cffi`).
-* **Ролевая модель (RBAC):**
-  * `SUPERADMIN` — полный доступ: управление персоналом (`/admin/users`), просмотр журнала аудита, управление техникой и заявками, удаление заявок. Создание или назначение роли `SUPERADMIN` через API запрещено.
-  * `ADMIN` — управление заявками и каталогом техники, просмотр журнала аудита (без управления пользователями и удаления заявок).
-  * `EDITOR` — только управление карточками техники (`/admin/machines`).
-  * `MANAGER` — только работа с заявками (`/admin/leads`; перевести заявку в `DONE` может взявший её менеджер или `SUPERADMIN`).
-* **Журнал аудита (`audit_logs`):** фиксирует создание/изменение/удаление техники, создание и смену статусов заявок (включая взятие из Telegram), а также удаление заявок; в панели доступна фильтрация по событию, типу объекта и инициатору.
-* **Ограничение запросов и IP:** маршруты `POST /api/v1/auth/login` и `POST /api/v1/leads/` защищены fixed-window лимитером в Redis (**5 запросов за 60 секунд** с одного IP на маршрут). IP клиента берётся из `CF-Connecting-IP` -> `X-Real-IP` -> `X-Forwarded-For` -> `request.client.host`.
+1. **Public Catalog:**
+   * Home page (latest models, company info, callback request form), full paginated catalog `/machines`, model detail page `/machines/:id-:slug` with a photo gallery, JSONB specs, and availability status («В наличии» / «Под заказ»), plus `/policy` and `/terms` pages rendering local Markdown via `marked`.
+2. **Lead Submission (`POST /api/v1/leads/`):**
+   * Before saving, validates the Cloudflare Turnstile token (`https://challenges.cloudflare.com/turnstile/v0/siteverify`), escapes the client name via `html.escape`, and validates/normalizes the phone number to E.164 using `phonenumbers` (default region `RU`).
+   * **Duplicate Protection:** A single phone number cannot have more than one active lead — enforced in the service layer and at the PostgreSQL level via the partial unique index `uniq_active_phone` on `leads(client_phone) WHERE status IN ('NEW', 'IN_PROGRESS')`.
+   * After committing, `201 Created` is returned immediately while sending the manager chat notification runs in `BackgroundTasks`; the resulting `message_id` is stored in `leads.tg_message_id`.
+3. **Telegram & Admin Panel Lead Handling:**
+   * An inline **«Взять в работу»** button (`callback_data: take_lead_{id}`) is attached to the Telegram message.
+   * Webhook `POST /api/v1/telegram/webhook` validates the `X-Telegram-Bot-Api-Secret-Token` header (`TG_WEBHOOK_SECRET`), acquires a Redis lock (`lock:lead:take:{id}`, `NX`, TTL `10s`), and looks up the staff member by `users.telegram_username` (bound by a superadmin in the panel).
+   * Status is transitioned atomically via `UPDATE ... WHERE id = ... AND status = 'NEW'`, after which the original Telegram message is edited to show the manager's `@username` and remove the button (or display a rejection reason if Telegram is not linked to an account or the lead was already claimed).
+   * Closing a lead (`IN_PROGRESS` -> `DONE`) is performed from the `/admin/leads` web UI (the leads table polls the API every `30s`); the bot updates the original chat message accordingly.
 
 ---
 
-## Стек технологий
+## Authentication, Roles, and API Protection
 
-| Компонент | Технологии |
+* **Tokens & Sessions:**
+  * Login (`POST /api/v1/auth/login`) issues an `access_token` (15 min by default, stored in memory in Pinia) and a `refresh_token` (7 days by default, stored in an `HttpOnly; Secure; SameSite=Strict` cookie). Only `agro_username` is persisted in `localStorage` to display the username after reload.
+  * `POST /api/v1/auth/refresh` performs token rotation: the consumed refresh token is placed into the Redis blacklist (`token_blacklist:{jti}`) for its remaining TTL and a new token pair is issued. The frontend Axios interceptor automatically refreshes `access_token` on `401` and queues concurrent requests.
+  * On logout (`POST /api/v1/auth/logout`), password/role change, blocking, or deletion of a staff member, tokens are revoked via `token_blacklist:{jti}` and a `user_revoked:{user_id}` timestamp; active user profiles are cached in Redis for `120s` (`user_cache:{id}`).
+  * Passwords are hashed using Argon2 (`argon2-cffi`).
+* **Role-Based Access Control (RBAC):**
+  * `SUPERADMIN` — full access: staff management (`/admin/users`), audit log viewing, machinery and lead management, and lead deletion. Creating or assigning the `SUPERADMIN` role via API is forbidden.
+  * `ADMIN` — lead and machinery catalog management plus audit log viewing (cannot manage users or delete leads).
+  * `EDITOR` — machinery cards management only (`/admin/machines`).
+  * `MANAGER` — lead handling only (`/admin/leads`; only the assigned manager or a `SUPERADMIN` can move a lead to `DONE`).
+* **Audit Log (`audit_logs`):** Records machinery creation/editing/deletion, lead creation and status transitions (including claiming from Telegram), and lead deletion; the panel supports filtering by event, object type, and actor.
+* **Rate Limiting & Client IP:** `POST /api/v1/auth/login` and `POST /api/v1/leads/` are protected by a Redis fixed-window limiter (**5 requests per 60 seconds** per IP per route). Client IP is resolved via `CF-Connecting-IP` -> `X-Real-IP` -> `X-Forwarded-For` -> `request.client.host`.
+
+---
+
+## Technology Stack
+
+| Component | Technologies |
 |---|---|
 | **Frontend** | Vue 3 (`3.5`), Vite 8, Pinia 3, Vue Router 5, Tailwind CSS 4, Axios, `marked` |
 | **Backend** | Python 3.12, FastAPI (`0.110`), Uvicorn, SQLAlchemy 2.0 (`asyncpg`), Alembic, Pydantic v2 |
-| **Базы данных и кэш** | PostgreSQL 16 (`postgres:16-alpine`), Redis 7 (`redis:7-alpine`) |
-| **Хранилище медиа** | MinIO (`alpine` + `minio`/`mc`), `aioboto3`, Pillow (конвертация в WebP) |
-| **Авторизация и валидация** | PyJWT (`HS256`), `argon2-cffi`, `phonenumbers`, Cloudflare Turnstile (`httpx`) |
-| **Инфраструктура и CI/CD** | Docker, Docker Compose, GitHub Actions (`oxlint`, `eslint`, `vitest`, `ruff`, `mypy`, `pytest`, сборка и деплой по SSH/SCP) |
+| **Database & Cache** | PostgreSQL 16 (`postgres:16-alpine`), Redis 7 (`redis:7-alpine`) |
+| **Media Storage** | MinIO (`alpine` + `minio`/`mc`), `aioboto3`, Pillow (WebP conversion) |
+| **Auth & Validation** | PyJWT (`HS256`), `argon2-cffi`, `phonenumbers`, Cloudflare Turnstile (`httpx`) |
+| **Infrastructure & CI/CD** | Docker, Docker Compose, GitHub Actions (`oxlint`, `eslint`, `vitest`, `ruff`, `mypy`, `pytest`, build & SSH/SCP deploy) |
 
 ---
 
-## Структура репозитория
+## Repository Structure
 
 ```text
 .
 ├── backend/
-│   ├── alembic/                  # Миграции БД (async Alembic)
+│   ├── alembic/                  # DB migrations (async Alembic)
 │   ├── app/
-│   │   ├── api/v1/               # Роутеры: auth, machines, leads, audit, telegram
-│   │   ├── core/                 # Настройки (Pydantic Settings), JWT и Argon2
-│   │   ├── db/                   # Async SQLAlchemy engine и Redis-клиент
+│   │   ├── api/v1/               # Routers: auth, machines, leads, audit, telegram
+│   │   ├── core/                 # Settings (Pydantic Settings), JWT, and Argon2
+│   │   ├── db/                   # Async SQLAlchemy engine and Redis client
 │   │   ├── integrations/         # MinIO (S3 + WebP), Telegram Bot API, Turnstile
-│   │   ├── models/               # ORM-модели: User, Machine, Lead, AuditLog
-│   │   ├── repositories/         # Слой доступа к PostgreSQL
-│   │   ├── schemas/              # Pydantic-схемы запросов и ответов
-│   │   ├── services/             # Бизнес-логика (auth, machines, leads, audit)
-│   │   ├── workers/              # Фоновые задачи Telegram (BackgroundTasks)
-│   │   └── main.py               # Точка входа FastAPI, /health, /ready, раздача SPA
-│   ├── tests/                    # Модульные и API-тесты бэкенда (pytest)
-│   └── requirements.txt          # Python-зависимости
+│   │   ├── models/               # ORM models: User, Machine, Lead, AuditLog
+│   │   ├── repositories/         # PostgreSQL data access layer
+│   │   ├── schemas/              # Pydantic request/response schemas
+│   │   ├── services/             # Business logic (auth, machines, leads, audit)
+│   │   ├── workers/              # Telegram background tasks (BackgroundTasks)
+│   │   └── main.py               # FastAPI entrypoint, /health, /ready, SPA serving
+│   ├── tests/                    # Backend unit and API tests (pytest)
+│   └── requirements.txt          # Python dependencies
 ├── frontend/
 │   ├── src/
-│   │   ├── components/           # UI-компоненты, формы, публичные секции и элементы админки
+│   │   ├── components/           # UI components, forms, public sections, and admin widgets
 │   │   ├── composables/          # useApi, useAuth, useLeads, useModal, usePagination, useToast
-│   │   ├── config/               # Конфигурация из VITE_* переменных
-│   │   ├── domain/               # Валидация форм и правила ролей/статусов на клиенте
-│   │   ├── guards/               # authGuard и roleGuard для Vue Router
-│   │   ├── services/             # Axios-клиент с auto-refresh и API-обёртки
-│   │   ├── stores/               # Pinia (auth.store.js, ui.store.js)
-│   │   └── views/                # Публичные страницы и разделы AgroPanel
-│   ├── tests/                    # Модульные и компонентные тесты фронтенда (Vitest)
+│   │   ├── config/               # Configuration from VITE_* variables
+│   │   ├── domain/               # Client-side form validation and role/status rules
+│   │   ├── guards/               # authGuard and roleGuard for Vue Router
+│   │   ├── services/             # Axios client with auto-refresh and API wrappers
+│   │   ├── stores/               # Pinia stores (auth.store.js, ui.store.js)
+│   │   └── views/                # Public pages and AgroPanel views
+│   ├── tests/                    # Frontend unit and component tests (Vitest)
 │   ├── package.json
 │   ├── vite.config.js
 │   └── vitest.config.js
-├── .github/workflows/deploy.yml  # CI/CD: линтеры и тесты фронта/бэка, сборка Vite, деплой на VPS
+├── .github/workflows/deploy.yml  # CI/CD: frontend/backend linters & tests, Vite build, VPS deploy
 ├── docker-compose.yml            # PostgreSQL, Redis, MinIO (127.0.0.1:9002), App (127.0.0.1:8000)
-├── Dockerfile                    # Multi-stage образ: Node 22 + Python 3.12
-├── Dockerfile.minio              # Образ MinIO на Alpine
-├── backup.sh                     # Скрипт резервного копирования БД/MinIO и очистки логов
-├── pyproject.toml                # Конфигурация ruff и mypy
-├── requirements-dev.txt          # Dev-зависимости (pytest, aiosqlite, ruff, mypy, pre-commit)
-└── .env.example                  # Шаблон переменных окружения бэкенда
+├── Dockerfile                    # Multi-stage image: Node 22 + Python 3.12
+├── Dockerfile.minio              # MinIO image on Alpine
+├── backup.sh                     # DB/MinIO backup and log cleanup script
+├── pyproject.toml                # Ruff and Mypy configuration
+├── README.md                     # English documentation (primary)
+├── README.ru.md                  # Russian documentation
+├── requirements-dev.txt          # Dev dependencies (pytest, aiosqlite, ruff, mypy, pre-commit)
+└── .env.example                  # Backend environment variables template
 ```
 
 ---
 
-## Сборка и запуск
+## Build & Run
 
-### 1. Серверная часть (Docker Compose)
+### 1. Server Setup (Docker Compose)
 
-1. Клонируйте репозиторий и создайте `.env`:
+1. Clone the repository and create `.env`:
    ```bash
    git clone https://github.com/Chabupelik/AgroMachines.git
    cd AgroMachines
    cp .env.example .env
    ```
 
-2. Заполните `.env`:
+2. Fill in `.env`:
    ```env
    POSTGRES_USER=agroprom_admin
    POSTGRES_PASSWORD=your_secure_postgres_password
@@ -175,20 +179,20 @@
    MINIO_SECRET_KEY=your_secure_minio_password
    MINIO_BUCKET_NAME=agroprom-media
    ```
-   При необходимости отключить Swagger/ReDoc в продакшене добавьте `SHOW_DOCS=false` (по умолчанию в `app/core/config.py` включено). Разрешённый CORS-домен задаётся в `backend/app/main.py` (`origins`).
+   To disable Swagger/ReDoc in production, add `SHOW_DOCS=false` (enabled by default in `app/core/config.py`). Allowed CORS origins are configured in `backend/app/main.py` (`origins`).
 
-3. Запустите сервисы и примените миграции:
+3. Start the services and apply migrations:
    ```bash
    docker compose up -d --build
    docker compose exec app alembic upgrade head
    ```
-   * Контейнер `app` доступен на `127.0.0.1:8000` (эндпоинты проверки: `GET /health` и `GET /ready`), `minio` — на `127.0.0.1:9002`.
-   * Перед ними рекомендуется поставить Nginx с TLS (`HTTPS`), который раздаёт `frontend/dist` и проксирует `/api/` на `127.0.0.1:8000`, `/media/` на `127.0.0.1:9002`.
-   * Для работы кнопок в Telegram зарегистрируйте webhook `https://<your-domain>/api/v1/telegram/webhook` с параметром `secret_token`, совпадающим с `TG_WEBHOOK_SECRET`.
+   * The `app` container binds to `127.0.0.1:8000` (health probes: `GET /health` and `GET /ready`), and `minio` binds to `127.0.0.1:9002`.
+   * Place Nginx with TLS (`HTTPS`) in front to serve `frontend/dist` and proxy `/api/` to `127.0.0.1:8000` and `/media/` to `127.0.0.1:9002`.
+   * For Telegram inline buttons to work, register the webhook `https://<your-domain>/api/v1/telegram/webhook` with `secret_token` matching `TG_WEBHOOK_SECRET`.
 
-### 2. Создание первого суперадминистратора
+### 2. Creating the First Superadmin
 
-Через API запрещено создавать пользователей с ролью `SUPERADMIN`, поэтому первую учётную запись нужно добавить напрямую в БД (дальнейшее управление персоналом и привязка `telegram_username` выполняются в `/admin/users`):
+Creating `SUPERADMIN` users via API is forbidden, so add the initial account directly in the database (subsequent staff management and `telegram_username` binding are done in `/admin/users`):
 
 ```bash
 docker compose exec app python -c "
@@ -206,9 +210,9 @@ asyncio.run(main())
 "
 ```
 
-### 3. Локальная разработка и сборка фронтенда
+### 3. Local Development and Frontend Build
 
-Для фронтенда требуется Node.js `^20.19.0` или `>=22.12.0` (`frontend/package.json`):
+The frontend requires Node.js `^20.19.0` or `>=22.12.0` (`frontend/package.json`):
 
 ```bash
 cd frontend
@@ -216,9 +220,9 @@ npm ci
 npm run dev
 ```
 
-* Переменные сборки и реквизиты компании задаются через `frontend/.env` (`VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_SITE_URL`, `VITE_SITE_NAME`, `VITE_COMPANY_*`, `VITE_SUPPORT_*`, `VITE_POLICY_UPDATED_AT`).
-* В `frontend/.env` и dev-прокси `frontend/vite.config.js` по умолчанию указан домен `https://agromachines.chabupelik.su`; при развёртывании под другим доменом обновите переменные `VITE_*` в `frontend/.env` и список `origins` в `backend/app/main.py`.
-* Проверка и тестирование:
+* Build variables and company details are configured in `frontend/.env` (`VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_SITE_URL`, `VITE_SITE_NAME`, `VITE_COMPANY_*`, `VITE_SUPPORT_*`, `VITE_POLICY_UPDATED_AT`).
+* `frontend/.env` and the dev proxy in `frontend/vite.config.js` default to `https://agromachines.chabupelik.su`; update `VITE_*` in `frontend/.env` and `origins` in `backend/app/main.py` when deploying under a different domain.
+* Checks & testing:
   * **Backend:**
     ```bash
     pip install -r backend/requirements.txt -r requirements-dev.txt
@@ -227,7 +231,7 @@ npm run dev
     PYTHONPATH=backend mypy backend/app --ignore-missing-imports
     python -m pytest -v
     ```
-    Тесты бэкенда (`backend/tests/`) используют изолированную БД SQLite (`aiosqlite`), in-memory имитацию Redis и моки внешних сервисов (Turnstile, Telegram, MinIO), поэтому запускаются без поднятых контейнеров.
+    Backend tests (`backend/tests/`) use an isolated SQLite database (`aiosqlite`), an in-memory Redis mock, and mocks for external services (Turnstile, Telegram, MinIO), so they run without running containers.
   * **Frontend:**
     ```bash
     cd frontend
@@ -236,18 +240,18 @@ npm run dev
     npm run build
     ```
 
-### 4. Резервное копирование
+### 4. Backups
 
-Скрипт `backup.sh` (предназначен для периодического запуска, например через `cron`):
+The `backup.sh` script (intended for scheduled execution via `cron`):
 
-* сохраняет дамп PostgreSQL из контейнера `agromachines_db` (`pg_dump -U agroprom_admin -d agroprom_db`) в `backups/db_<date>.sql.gz`;
-* архивирует Docker-том `minio_data` в `backups/media_<date>.tar.gz`;
-* удаляет записи `audit_logs` старше 90 дней и локальные файлы в `backups/` старше 30 дней.
+* dumps PostgreSQL from the `agromachines_db` container (`pg_dump -U agroprom_admin -d agroprom_db`) into `backups/db_<date>.sql.gz`;
+* archives the `minio_data` Docker volume into `backups/media_<date>.tar.gz`;
+* deletes `audit_logs` records older than 90 days and local files in `backups/` older than 30 days.
 
-> Если `POSTGRES_USER` или `POSTGRES_DB` в `.env` изменены относительно значений по умолчанию, их нужно обновить и в `backup.sh`.
+> If `POSTGRES_USER` or `POSTGRES_DB` in `.env` differ from the defaults, update them in `backup.sh` as well.
 
 ---
 
-## Лицензия
+## License
 
-Проект распространяется под лицензией **[MIT](LICENSE)**.
+This project is licensed under the **[MIT](LICENSE)** License.
