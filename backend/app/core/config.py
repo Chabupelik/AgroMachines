@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "AgroMachines API"
     VERSION: str = "1.0.0"
     SHOW_DOCS: bool = True
+    CORS_ORIGINS: list[str] = []
 
     POSTGRES_USER: str
     POSTGRES_PASSWORD: str
