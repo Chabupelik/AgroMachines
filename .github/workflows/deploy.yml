@@ -73,10 +73,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            requirements-dev.txt
 
       - name: Install linter tools
-        run: pip install -q -r requirements-dev.txt
+        run: pip install -q -r backend/requirements.txt -r requirements-dev.txt
 
       - name: ruff check & format
         run: |
