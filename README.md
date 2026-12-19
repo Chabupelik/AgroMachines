@@ -178,8 +178,10 @@ The project consists of two main parts: **Frontend** (Vue 3 SPA) and **Backend**
    MINIO_ACCESS_KEY=minio_admin
    MINIO_SECRET_KEY=your_secure_minio_password
    MINIO_BUCKET_NAME=agroprom-media
+
+   CORS_ORIGINS=[]
    ```
-   To disable Swagger/ReDoc in production, add `SHOW_DOCS=false` (enabled by default in `app/core/config.py`). Allowed CORS origins are configured in `backend/app/main.py` (`origins`).
+   To disable Swagger/ReDoc in production, add `SHOW_DOCS=false` (enabled by default in `app/core/config.py`). CORS is disabled by default (`CORS_ORIGINS=[]` in `app/core/config.py`, which is sufficient when the frontend and API share the same origin behind Nginx); if they are served from different origins, set `CORS_ORIGINS=["https://example.com"]` in `.env`.
 
 3. Start the services and apply migrations:
    ```bash
@@ -221,7 +223,7 @@ npm run dev
 ```
 
 * Build variables and company details are configured in `frontend/.env` (`VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_SITE_URL`, `VITE_SITE_NAME`, `VITE_COMPANY_*`, `VITE_SUPPORT_*`, `VITE_POLICY_UPDATED_AT`).
-* `frontend/.env` and the dev proxy in `frontend/vite.config.js` default to `https://agromachines.chabupelik.su`; update `VITE_*` in `frontend/.env` and `origins` in `backend/app/main.py` when deploying under a different domain.
+* `frontend/.env` and the dev proxy in `frontend/vite.config.js` default to `https://agromachines.chabupelik.su`; when deploying under a different domain, update `VITE_*` in `frontend/.env` (and set `CORS_ORIGINS` in `.env` if the frontend and API use different origins, e.g. `["http://localhost:5173"]` for local requests without the Vite proxy).
 * Checks & testing:
   * **Backend:**
     ```bash

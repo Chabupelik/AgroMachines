@@ -178,8 +178,10 @@
    MINIO_ACCESS_KEY=minio_admin
    MINIO_SECRET_KEY=your_secure_minio_password
    MINIO_BUCKET_NAME=agroprom-media
+
+   CORS_ORIGINS=[]
    ```
-   При необходимости отключить Swagger/ReDoc в продакшене добавьте `SHOW_DOCS=false` (по умолчанию в `app/core/config.py` включено). Разрешённый CORS-домен задаётся в `backend/app/main.py` (`origins`).
+   При необходимости отключить Swagger/ReDoc в продакшене добавьте `SHOW_DOCS=false` (по умолчанию в `app/core/config.py` включено). По умолчанию CORS отключён (`CORS_ORIGINS=[]` в `app/core/config.py` — этого достаточно, если фронт и API работают на одном домене за Nginx); если они разнесены по разным origin, задайте `CORS_ORIGINS=["https://example.com"]` в `.env`.
 
 3. Запустите сервисы и примените миграции:
    ```bash
@@ -221,7 +223,7 @@ npm run dev
 ```
 
 * Переменные сборки и реквизиты компании задаются через `frontend/.env` (`VITE_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_SITE_URL`, `VITE_SITE_NAME`, `VITE_COMPANY_*`, `VITE_SUPPORT_*`, `VITE_POLICY_UPDATED_AT`).
-* В `frontend/.env` и dev-прокси `frontend/vite.config.js` по умолчанию указан домен `https://agromachines.chabupelik.su`; при развёртывании под другим доменом обновите переменные `VITE_*` в `frontend/.env` и список `origins` в `backend/app/main.py`.
+* В `frontend/.env` и dev-прокси `frontend/vite.config.js` по умолчанию указан домен `https://agromachines.chabupelik.su`; при развёртывании под другим доменом обновите переменные `VITE_*` в `frontend/.env` (а если фронт и API работают на разных origin, например при локальных запросах без Vite-прокси, задайте `CORS_ORIGINS` в `.env`, например `["http://localhost:5173"]`).
 * Проверка и тестирование:
   * **Backend:**
     ```bash
