@@ -19,6 +19,7 @@ from app.workers.telegram_tasks import (
 )
 
 logger = logging.getLogger(__name__)
+_background_tasks: set[asyncio.Task[None]] = set()
 
 
 class LeadService:
@@ -45,18 +46,14 @@ class LeadService:
                 detail="Проверка капчи (CF) не прошла. Пожалуйста, попробуйте ещё раз.",
             )
 
-        existing_active_lead = await self.lead_repo.get_active_by_phone(
-            schema.client_phone
-        )
+        existing_active_lead = await self.lead_repo.get_active_by_phone(schema.client_phone)
         if existing_active_lead:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Заявка с этим телефоном уже активна или в обработке. Ожидайте звонка.",
             )
 
-        new_lead = Lead(
-            client_name=schema.client_name, client_phone=schema.client_phone
-        )
+        new_lead = Lead(client_name=schema.client_name, client_phone=schema.client_phone)
         saved_lead = await self.lead_repo.add(new_lead)
 
         await self.audit_repo.log_action(
@@ -173,38 +170,46 @@ class LeadService:
     async def update_lead_status(
         self,
         lead_id: int,
-        new_status: str,
+        new_status: LeadStatus | str,
         admin_username: str,
         user_id: uuid.UUID,
         bg_tasks: BackgroundTasks | None = None,
     ) -> Lead:
+        try:
+            target_status = LeadStatus(new_status)
+        except ValueError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Некорректный статус заявки",
+            ) from e
+
         lead = await self.lead_repo.get_by_id(lead_id)
         if not lead:
             raise HTTPException(status_code=404, detail="Заявка не найдена")
 
         old_status = lead.status
 
-        if new_status == LeadStatus.IN_PROGRESS and old_status != LeadStatus.NEW:
+        if target_status == LeadStatus.IN_PROGRESS and old_status != LeadStatus.NEW:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Заявка уже обрабатывается другим менеджером.",
             )
 
-        if new_status == LeadStatus.DONE and old_status != LeadStatus.IN_PROGRESS:
+        if target_status == LeadStatus.DONE and old_status != LeadStatus.IN_PROGRESS:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Заявку нельзя закрыть, так как она не находится в работе.",
             )
 
-        lead.status = new_status
+        lead.status = target_status
 
-        if new_status == LeadStatus.IN_PROGRESS:
+        if target_status == LeadStatus.IN_PROGRESS:
             lead.processed_by = admin_username
-        elif new_status == LeadStatus.NEW:
+        elif target_status == LeadStatus.NEW:
             lead.processed_by = None
 
         await self.audit_repo.log_action(
-            action=f"CHANGE_STATUS_FROM_{old_status}_TO_{new_status}",
+            action=f"CHANGE_STATUS_FROM_{old_status}_TO_{target_status}",
             entity_type="lead",
             entity_id=lead_id,
             user_id=user_id,
@@ -221,20 +226,22 @@ class LeadService:
                     client_name=lead.client_name,
                     client_phone=lead.client_phone,
                     admin_username=admin_username,
-                    new_status=new_status,
+                    new_status=target_status,
                     lead_id=lead.id,
                 )
             else:
-                asyncio.create_task(
+                task = asyncio.create_task(
                     task_update_lead_status_message(
                         tg_message_id=lead.tg_message_id,
                         client_name=lead.client_name,
                         client_phone=lead.client_phone,
                         admin_username=admin_username,
-                        new_status=new_status,
+                        new_status=target_status,
                         lead_id=lead.id,
                     )
                 )
+                _background_tasks.add(task)
+                task.add_done_callback(_background_tasks.discard)
 
         return lead
 

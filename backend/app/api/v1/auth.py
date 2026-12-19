@@ -22,9 +22,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 CurrentSuperAdmin = Annotated[User, Depends(require_superadmin)]
 OAuth2Form = Annotated[OAuth2PasswordRequestForm, Depends()]
 RefreshTokenCookie = Annotated[str | None, Cookie()]
-BearerCredentials = Annotated[
-    HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
-]
+BearerCredentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)]
 
 
 def set_refresh_cookie(response: Response, refresh_token: str) -> None:
@@ -47,17 +45,13 @@ def delete_refresh_cookie(response: Response) -> None:
     )
 
 
-@router.post(
-    "/login", response_model=TokenResponse, dependencies=[Depends(rate_limiter)]
-)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limiter)])
 async def login(
     response: Response,
     form_data: OAuth2Form,
     auth_srv: AuthSrv,
 ):
-    access_token, refresh_token, role = await auth_srv.login(
-        form_data.username, form_data.password
-    )
+    access_token, refresh_token, role = await auth_srv.login(form_data.username, form_data.password)
     set_refresh_cookie(response, refresh_token)
     return TokenResponse(access_token=access_token, role=role)
 

@@ -103,9 +103,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError | ValidationError
 ):
-    errors = [
-        f"[{' -> '.join(str(x) for x in e['loc'])}]: {e['msg']}" for e in exc.errors()
-    ]
+    errors = [f"[{' -> '.join(str(x) for x in e['loc'])}]: {e['msg']}" for e in exc.errors()]
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content=ResponseError(
@@ -163,9 +161,7 @@ app.include_router(leads_router, prefix="/api/v1/leads", tags=["Leads"])
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["Auth"])
 app.include_router(machines_router, prefix="/api/v1/machines", tags=["Machines"])
 app.include_router(audit_router, prefix="/api/v1/audit", tags=["Audit Logs"])
-app.include_router(
-    telegram_router, prefix="/api/v1/telegram", tags=["Telegram Webhook"]
-)
+app.include_router(telegram_router, prefix="/api/v1/telegram", tags=["Telegram Webhook"])
 
 frontend_dist = Path("/code/frontend/dist")
 if not frontend_dist.is_dir():
@@ -178,12 +174,8 @@ if frontend_dist.is_dir():
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
-        if full_path.startswith(
-            ("api/", "health", "ready", "docs", "redoc", "openapi.json")
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Not Found"
-            )
+        if full_path.startswith(("api/", "health", "ready", "docs", "redoc", "openapi.json")):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
         file_path = frontend_dist / full_path
         if file_path.is_file():
             return FileResponse(file_path)

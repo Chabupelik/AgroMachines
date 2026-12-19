@@ -65,9 +65,7 @@ async def task_update_lead_status_message(
 
     if new_text:
         try:
-            await edit_telegram_message(
-                message_id=tg_message_id, text=new_text, reply_markup=None
-            )
+            await edit_telegram_message(message_id=tg_message_id, text=new_text, reply_markup=None)
         except Exception as e:
             logger.warning(
                 "Не удалось обновить статус заявки %s в Telegram: %s",
@@ -93,16 +91,10 @@ async def task_update_lead_taken_message(
     escaped_base = escape_markdown_v2(base_text)
 
     if result == "SUCCESS":
-        new_text = (
-            f"{escaped_base}\n\n"
-            f"👨‍💼 *Заявка взята в работу менеджером @{safe_username}*"
-        )
+        new_text = f"{escaped_base}\n\n👨‍💼 *Заявка взята в работу менеджером @{safe_username}*"
         reply_markup = None
     elif result == "ALREADY_TAKEN":
-        new_text = (
-            f"{escaped_base}\n\n"
-            f"⚠️ *Ошибка: заявка уже обрабатывается другим менеджером\\.*"
-        )
+        new_text = f"{escaped_base}\n\n⚠️ *Ошибка: заявка уже обрабатывается другим менеджером\\.*"
         reply_markup = None
     elif result == "TG_NOT_LINKED":
         reply_markup = build_lead_inline_keyboard(lead_id)
@@ -116,9 +108,7 @@ async def task_update_lead_taken_message(
         reply_markup = None
 
     try:
-        await edit_telegram_message(
-            message_id=message_id, text=new_text, reply_markup=reply_markup
-        )
+        await edit_telegram_message(message_id=message_id, text=new_text, reply_markup=reply_markup)
     except Exception as e:
         logger.warning(
             "Не удалось обновить сообщение заявки %s в Telegram: %s",

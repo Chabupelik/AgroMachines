@@ -16,4 +16,4 @@ class UserRepository(BaseRepository[User]):
     async def get_all_users(self) -> list[User]:
         query = select(self.model).order_by(self.model.username)
         result = await self.session.execute(query)
-        return result.scalars().all()
+        return list(result.scalars().all())

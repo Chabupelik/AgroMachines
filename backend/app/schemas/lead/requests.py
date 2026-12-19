@@ -22,13 +22,9 @@ class LeadCreateRequest(BaseModel):
             parsed_number = phonenumbers.parse(value, "RU")
 
             if not phonenumbers.is_valid_number(parsed_number):
-                raise ValueError(
-                    "Введен некорректный или несуществующий номер телефона"
-                )
+                raise ValueError("Введен некорректный или несуществующий номер телефона")
 
-            return phonenumbers.format_number(
-                parsed_number, phonenumbers.PhoneNumberFormat.E164
-            )
+            return phonenumbers.format_number(parsed_number, phonenumbers.PhoneNumberFormat.E164)
 
-        except phonenumbers.NumberParseException:
-            raise ValueError("Неверный формат номера. Используйте формат +7XXXXXXXXXX")
+        except phonenumbers.NumberParseException as e:
+            raise ValueError("Неверный формат номера. Используйте формат +7XXXXXXXXXX") from e

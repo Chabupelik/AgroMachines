@@ -12,9 +12,7 @@ class BaseRepository[ModelType: Base]:
         self.session = session
 
     async def get_by_id(self, id: int | str | uuid.UUID) -> ModelType | None:
-        query = select(self.model).where(self.model.id == id)
-        result = await self.session.execute(query)
-        return result.scalar_one_or_none()
+        return await self.session.get(self.model, id)
 
     async def add(self, obj: ModelType) -> ModelType:
         self.session.add(obj)

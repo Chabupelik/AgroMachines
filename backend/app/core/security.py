@@ -26,7 +26,5 @@ def create_jwt_token(data: dict, expires_delta: timedelta) -> str:
     expire = now + expires_delta
     to_encode.update({"exp": expire, "iat": int(now.timestamp())})
 
-    encoded_jwt = jwt.encode(
-        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
-    )
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt

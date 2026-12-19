@@ -24,7 +24,7 @@ async def verify_turnstile_token(token: str, ip: str | None = None) -> bool:
             response = await client.post(url, data=payload, timeout=5.0)
             if response.status_code == 200:
                 result = response.json()
-                return result.get("success", False)
+                return bool(result.get("success", False))
             return False
         except Exception as e:
             logger.error("Cloudflare Turnstile Verification Failed: %s", e)

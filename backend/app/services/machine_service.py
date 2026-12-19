@@ -38,8 +38,7 @@ class MachineService:
             if machine_id is not None:
                 keys_to_delete.append(f"machine:detail:{machine_id}")
 
-            async for key in self.redis.scan_iter("machines:list:*"):
-                keys_to_delete.append(key)
+            keys_to_delete.extend([key async for key in self.redis.scan_iter("machines:list:*")])
 
             if keys_to_delete:
                 await self.redis.delete(*keys_to_delete)
@@ -54,37 +53,25 @@ class MachineService:
             try:
                 cached = await self.redis.get(cache_key)
                 if cached:
-                    return PaginatedResponse[MachineResponse].model_validate_json(
-                        cached
-                    )
+                    return PaginatedResponse[MachineResponse].model_validate_json(cached)
 
                 lock_key = f"lock:{cache_key}"
                 try:
-                    async with self.redis.lock(
-                        lock_key, timeout=2.0, blocking_timeout=0.25
-                    ):
+                    async with self.redis.lock(lock_key, timeout=2.0, blocking_timeout=0.25):
                         cached = await self.redis.get(cache_key)
                         if cached:
-                            return PaginatedResponse[
-                                MachineResponse
-                            ].model_validate_json(cached)
+                            return PaginatedResponse[MachineResponse].model_validate_json(cached)
 
-                        machines_db = await self.machine_repo.get_all_descending(
-                            limit, offset
-                        )
+                        machines_db = await self.machine_repo.get_all_descending(limit, offset)
                         total = await self.machine_repo.count()
-                        machine_schemas = [
-                            MachineResponse.model_validate(m) for m in machines_db
-                        ]
+                        machine_schemas = [MachineResponse.model_validate(m) for m in machines_db]
                         result: PaginatedResponse[MachineResponse] = PaginatedResponse(
                             total=total,
                             limit=limit,
                             offset=offset,
                             data=machine_schemas,
                         )
-                        await self.redis.setex(
-                            cache_key, 3600, result.model_dump_json()
-                        )
+                        await self.redis.setex(cache_key, 3600, result.model_dump_json())
                         return result
                 except LockError:
                     pass
@@ -94,9 +81,7 @@ class MachineService:
         machines_db = await self.machine_repo.get_all_descending(limit, offset)
         total = await self.machine_repo.count()
         machine_schemas = [MachineResponse.model_validate(m) for m in machines_db]
-        return PaginatedResponse(
-            total=total, limit=limit, offset=offset, data=machine_schemas
-        )
+        return PaginatedResponse(total=total, limit=limit, offset=offset, data=machine_schemas)
 
     async def get_machine_detail(self, machine_id: int) -> MachineResponse:
         cache_key = f"machine:detail:{machine_id}"
@@ -108,9 +93,7 @@ class MachineService:
 
                 lock_key = f"lock:{cache_key}"
                 try:
-                    async with self.redis.lock(
-                        lock_key, timeout=2.0, blocking_timeout=0.25
-                    ):
+                    async with self.redis.lock(lock_key, timeout=2.0, blocking_timeout=0.25):
                         cached = await self.redis.get(cache_key)
                         if cached:
                             return MachineResponse.model_validate_json(cached)
@@ -123,9 +106,7 @@ class MachineService:
                             )
 
                         schema_data = MachineResponse.model_validate(machine)
-                        await self.redis.setex(
-                            cache_key, 3600, schema_data.model_dump_json()
-                        )
+                        await self.redis.setex(cache_key, 3600, schema_data.model_dump_json())
                         return schema_data
                 except LockError:
                     pass
@@ -195,9 +176,7 @@ class MachineService:
 
         urls_to_delete = set(machine.image_urls) - set(existing_urls)
         if urls_to_delete:
-            delete_tasks = [
-                self.storage_client.delete_file(old_url) for old_url in urls_to_delete
-            ]
+            delete_tasks = [self.storage_client.delete_file(old_url) for old_url in urls_to_delete]
             await asyncio.gather(*delete_tasks, return_exceptions=True)
 
         new_image_urls = []
@@ -239,9 +218,7 @@ class MachineService:
             )
 
         if machine.image_urls:
-            delete_tasks = [
-                self.storage_client.delete_file(url) for url in machine.image_urls
-            ]
+            delete_tasks = [self.storage_client.delete_file(url) for url in machine.image_urls]
             await asyncio.gather(*delete_tasks, return_exceptions=True)
 
         await self.machine_repo.delete(machine)

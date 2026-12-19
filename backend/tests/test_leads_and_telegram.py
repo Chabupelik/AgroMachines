@@ -336,9 +336,7 @@ async def test_turnstile_and_telegram_integrations_and_workers(
     real_async_client = httpx.AsyncClient
 
     def make_httpx_client(status_code: int, payload: dict[str, Any]) -> Any:
-        transport = httpx.MockTransport(
-            lambda _req: httpx.Response(status_code, json=payload)
-        )
+        transport = httpx.MockTransport(lambda _req: httpx.Response(status_code, json=payload))
 
         def _client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
             return real_async_client(*args, transport=transport, **kwargs)
@@ -395,9 +393,7 @@ async def test_turnstile_and_telegram_integrations_and_workers(
 
     await task_notify_new_lead(lead_id, "Олег", "+79998887766")
     async with session_maker() as session:
-        updated = (
-            await session.execute(select(Lead).where(Lead.id == lead_id))
-        ).scalar_one()
+        updated = (await session.execute(select(Lead).where(Lead.id == lead_id))).scalar_one()
         assert updated.tg_message_id == 999
 
     await task_update_lead_status_message(

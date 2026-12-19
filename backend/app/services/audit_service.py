@@ -1,6 +1,7 @@
 import uuid
 
 from app.repositories.audit_repo import AuditRepository
+from app.schemas.audit import AuditLogResponse
 
 
 class AuditService:
@@ -8,7 +9,7 @@ class AuditService:
         self.audit_repo = audit_repo
 
     async def log(
-        self, action: str, entity_type: str, entity_id: int, user_id: uuid.UUID = None
+        self, action: str, entity_type: str, entity_id: int, user_id: uuid.UUID | None = None
     ):
         await self.audit_repo.log_action(action, entity_type, entity_id, user_id)
 
@@ -25,9 +26,17 @@ class AuditService:
         )
         total = await self.audit_repo.count_filtered_logs(user_id, action, entity_type)
 
-        final_logs = []
-        for log, username in logs_with_users:
-            log.username = username
-            final_logs.append(log)
+        final_logs = [
+            AuditLogResponse(
+                id=log.id,
+                user_id=log.user_id,
+                action=log.action,
+                entity_type=log.entity_type,
+                entity_id=log.entity_id,
+                timestamp=log.timestamp,
+                username=username,
+            )
+            for log, username in logs_with_users
+        ]
 
         return final_logs, total

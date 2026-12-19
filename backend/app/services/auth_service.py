@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -12,6 +13,8 @@ from app.core.security import create_jwt_token, hash_password, verify_password
 from app.models.user import RoleEnum, User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth.requests import UserCreateRequest, UserUpdateRequest
+
+logger = logging.getLogger(__name__)
 
 
 class AuthService:
@@ -68,21 +71,19 @@ class AuthService:
         )
 
         try:
-            payload = jwt.decode(
-                token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
-            )
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
             user_id_str: str | None = payload.get("sub")
             token_type: str | None = payload.get("type")
             jti: str | None = payload.get("jti")
             token_iat: int | None = payload.get("iat")
 
-            if not user_id_str or token_type != "access":
+            if not user_id_str or token_type != "access":  # noqa: S105
                 raise credentials_exception
 
             user_id = UUID(user_id_str)
 
-        except (JWTError, ValueError):
-            raise credentials_exception
+        except (JWTError, ValueError) as e:
+            raise credentials_exception from e
 
         if self.redis:
             async with self.redis.pipeline(transaction=True) as pipe:
@@ -100,16 +101,14 @@ class AuthService:
 
             revoked_ts = pipe_results[idx]
             idx += 1
-            if revoked_ts is not None and (
-                token_iat is None or token_iat < int(revoked_ts)
-            ):
+            if revoked_ts is not None and (token_iat is None or token_iat < int(revoked_ts)):
                 raise credentials_exception
 
             cached_user_json = pipe_results[idx]
             if cached_user_json:
                 try:
                     cached_data = json.loads(cached_user_json)
-                    user = User(
+                    cached_user = User(
                         id=UUID(cached_data["id"]),
                         username=cached_data["username"],
                         password_hash=cached_data["password_hash"],
@@ -117,13 +116,13 @@ class AuthService:
                         telegram_username=cached_data.get("telegram_username"),
                         is_active=cached_data["is_active"],
                     )
-                    if not user.is_active:
+                    if not cached_user.is_active:
                         raise credentials_exception
-                    return user
+                    return cached_user
                 except HTTPException:
                     raise
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.warning("Ошибка чтения user_cache из Redis: %s", e)
 
         user = await self.user_repo.get_by_id(user_id)
 
@@ -180,9 +179,7 @@ class AuthService:
             pipe.delete(f"user_cache:{user_id}")
             await pipe.execute()
 
-    async def is_user_token_revoked(
-        self, user_id: UUID | str, token_iat: int | None
-    ) -> bool:
+    async def is_user_token_revoked(self, user_id: UUID | str, token_iat: int | None) -> bool:
         if not self.redis:
             return False
         revoked_ts = await self.redis.get(f"user_revoked:{user_id}")
@@ -213,9 +210,7 @@ class AuthService:
             except JWTError:
                 pass
 
-    async def refresh_tokens(
-        self, refresh_token: str | None
-    ) -> tuple[str, str, RoleEnum]:
+    async def refresh_tokens(self, refresh_token: str | None) -> tuple[str, str, RoleEnum]:
         if not refresh_token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -226,11 +221,11 @@ class AuthService:
             payload = jwt.decode(
                 refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
             )
-        except JWTError:
+        except JWTError as e:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Refresh-токен недействителен или истёк",
-            )
+            ) from e
 
         if payload.get("type") != "refresh":
             raise HTTPException(
@@ -254,11 +249,11 @@ class AuthService:
 
         try:
             user_id = UUID(user_id_str)
-        except ValueError:
+        except ValueError as e:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Некорректный формат идентификатора пользователя",
-            )
+            ) from e
 
         token_iat = payload.get("iat")
         if await self.is_user_token_revoked(user_id, token_iat):
@@ -293,9 +288,7 @@ class AuthService:
                 status_code=400, detail="Пользователь с таким именем уже существует"
             )
 
-        tg_username = (
-            schema.telegram_username.strip() if schema.telegram_username else None
-        )
+        tg_username = schema.telegram_username.strip() if schema.telegram_username else None
         if not tg_username:
             tg_username = None
 
@@ -357,11 +350,7 @@ class AuthService:
             tg_username = schema.telegram_username.strip()
             user.telegram_username = tg_username if tg_username else None
 
-        if (
-            hasattr(schema, "password")
-            and schema.password is not None
-            and schema.password.strip()
-        ):
+        if hasattr(schema, "password") and schema.password is not None and schema.password.strip():
             user.password_hash = hash_password(schema.password)
 
         await self.user_repo.session.commit()

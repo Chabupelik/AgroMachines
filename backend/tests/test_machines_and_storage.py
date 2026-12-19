@@ -55,9 +55,7 @@ async def test_machines_crud_rbac_images_and_audit(
     assert empty_res.json()["data"] == []
 
     # Anonymous and MANAGER cannot mutate catalog
-    assert (
-        await api_client.post("/api/v1/machines/", data={"title": "Unauth"})
-    ).status_code == 401
+    assert (await api_client.post("/api/v1/machines/", data={"title": "Unauth"})).status_code == 401
     assert (
         await api_client.post(
             "/api/v1/machines/",

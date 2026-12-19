@@ -74,15 +74,15 @@ async def create_machine(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Поле specifications должно быть JSON-объектом",
             )
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Некорректный JSON в поле specifications",
-        )
+        ) from e
     schema = MachineCreateRequest(
         title=title, description=description, price=price, specifications=specs_dict
     )
-    valid_files = [f for f in files if not isinstance(f, str) and f.size > 0]
+    valid_files = [f for f in files if not isinstance(f, str) and f.size is not None and f.size > 0]
     machine = await machine_srv.create_machine(schema, valid_files, current_admin.id)
     return {"data": machine}
 
@@ -109,11 +109,11 @@ async def update_machine(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Поле specifications должно быть JSON-объектом",
                 )
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Некорректный JSON в поле specifications",
-            )
+            ) from e
 
     urls = None
     if existing_image_urls:
@@ -124,11 +124,11 @@ async def update_machine(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Поле existing_image_urls должно быть JSON-списком",
                 )
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Некорректный JSON в поле existing_image_urls",
-            )
+            ) from e
 
     schema = MachineUpdateRequest(
         title=title,
@@ -138,9 +138,7 @@ async def update_machine(
         existing_image_urls=urls,
         is_available=is_available,
     )
-    updated_machine = await machine_srv.update_machine(
-        machine_id, schema, files, current_admin.id
-    )
+    updated_machine = await machine_srv.update_machine(machine_id, schema, files, current_admin.id)
     return {"status": "ok", "data": updated_machine}
 
 

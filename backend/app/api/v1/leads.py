@@ -16,6 +16,7 @@ from app.api.dependencies import (
     require_superadmin,
 )
 from app.db.database import DbSession
+from app.models.lead import LeadStatus
 from app.models.user import User
 from app.repositories.audit_repo import AuditRepository
 from app.repositories.lead_repo import LeadRepository
@@ -84,7 +85,7 @@ async def get_leads(
 )
 async def update_lead_status(
     lead_id: int,
-    new_status: str,
+    new_status: LeadStatus,
     background_tasks: BackgroundTasks,
     lead_service: LeadSrv,
     current_user: CurrentManager,

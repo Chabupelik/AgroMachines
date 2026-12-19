@@ -41,7 +41,7 @@ class MinioClient:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Файл не является корректным изображением",
-            )
+            ) from e
 
     async def _ensure_bucket(self, s3) -> None:
         try:
@@ -66,9 +66,7 @@ class MinioClient:
                     Policy=json.dumps(policy),
                 )
             except ClientError as e:
-                logger.warning(
-                    "Could not auto-create or configure bucket policy: %s", e
-                )
+                logger.warning("Could not auto-create or configure bucket policy: %s", e)
 
     async def upload_file(self, file: UploadFile) -> str:
         unique_filename = f"{uuid.uuid4()}.webp"
@@ -76,9 +74,7 @@ class MinioClient:
         try:
             file_content = await file.read()
 
-            webp_content = await asyncio.to_thread(
-                self._convert_image_to_webp, file_content
-            )
+            webp_content = await asyncio.to_thread(self._convert_image_to_webp, file_content)
 
             async with self._get_client() as s3:
                 await self._ensure_bucket(s3)
@@ -96,7 +92,7 @@ class MinioClient:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Не удалось загрузить изображение",
-            )
+            ) from e
         finally:
             await file.close()
 

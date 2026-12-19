@@ -143,7 +143,5 @@ def test_telegram_markdown_escaping_and_keyboard() -> None:
 
     kb = build_lead_inline_keyboard(42)
     assert kb == {
-        "inline_keyboard": [
-            [{"text": "✅ Взять в работу", "callback_data": "take_lead_42"}]
-        ]
+        "inline_keyboard": [[{"text": "✅ Взять в работу", "callback_data": "take_lead_42"}]]
     }

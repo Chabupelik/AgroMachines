@@ -1,5 +1,5 @@
 [tool.ruff]
-line-length = 88
+line-length = 100
 target-version = "py312"
 extend-exclude = [
     "backend/alembic",
@@ -9,16 +9,26 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP"]
-
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PERF", "ASYNC", "S", "RUF"]
 ignore = [
-    "E501",    # Игнорировать длину строк (Line too long)
-    "E741",    # Разрешить короткие имена переменных (l, I)
-    "B008",    # FastAPI Depends()
-    "LOG015",  # Логгер root
-    "UP042",   # Наследование от (str, Enum)
-    "UP046",   # Generic классы
+    "E501",
+    "E741",
+    "B008",
+    "LOG015",
+    "UP046",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    "SIM108",
+    "S101",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/**/*.py" = ["S101", "S105", "S106", "S107"]
+"tests/**/*.py" = ["S101", "S105", "S106", "S107"]
+"**/tests/**/*.py" = ["S101", "S105", "S106", "S107"]
+"backend/alembic/**/*.py" = ["ALL"]
+"alembic/**/*.py" = ["ALL"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
@@ -27,19 +37,16 @@ known-first-party = ["app"]
 python_version = "3.12"
 mypy_path = "backend"
 ignore_missing_imports = true
-disable_error_code = [
-    "attr-defined",
-    "assignment",
-    "return-value",
-    "call-arg",
-    "operator",
-    "misc",
-    "arg-type",
-    "var-annotated",
-]
+follow_imports = "silent"
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+strict_optional = true
+disable_error_code = ["import-untyped", "call-overload", "misc"]
 
 [[tool.mypy.overrides]]
-module = ["alembic.*", "migrations.*"]
+module = ["alembic.*", "migrations.*", "tests.*", "backend.tests.*"]
 ignore_errors = true
 
 [tool.pytest.ini_options]

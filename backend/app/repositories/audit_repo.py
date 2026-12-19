@@ -12,11 +12,9 @@ class AuditRepository(BaseRepository[AuditLog]):
         super().__init__(AuditLog, session)
 
     async def log_action(
-        self, action: str, entity_type: str, entity_id: int, user_id: uuid.UUID = None
+        self, action: str, entity_type: str, entity_id: int, user_id: uuid.UUID | None = None
     ) -> AuditLog:
-        log = AuditLog(
-            user_id=user_id, action=action, entity_type=entity_type, entity_id=entity_id
-        )
+        log = AuditLog(user_id=user_id, action=action, entity_type=entity_type, entity_id=entity_id)
         return await self.add(log)
 
     async def get_filtered_logs(
@@ -42,7 +40,8 @@ class AuditRepository(BaseRepository[AuditLog]):
 
         query = query.limit(limit).offset(offset)
         result = await self.session.execute(query)
-        return result.all()
+        rows: list[tuple[AuditLog, str | None]] = [(row[0], row[1]) for row in result.all()]
+        return rows
 
     async def count_filtered_logs(
         self,
